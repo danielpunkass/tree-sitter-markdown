@@ -200,6 +200,16 @@ struct Scanner {
     uint8_t column;
     // The delimiter length of the currently open fenced code block
     uint8_t fenced_code_block_delimiter_length;
+    // The open HTML block that runs to its matching closing tag, if there is one. See
+    // `find_matching_closing_tag`. `html_tag` is 1 + the index of the tag's name in
+    // HTML_TAG_NAMES_RULE_7, or 0 for none. The closing tag is `html_lines_remaining` line endings
+    // ahead, with its "<" at column `html_end_column`.
+    uint8_t html_tag;
+    uint16_t html_lines_remaining;
+    uint16_t html_end_column;
+    // A bit for each name in HTML_TAG_NAMES_RULE_7 that has no closing tag in the rest of the
+    // text, so that the text isn't read to its end again for each such opening tag.
+    uint64_t html_tags_without_closing_tag;
 
     bool simulate;
 
@@ -217,6 +227,12 @@ struct Scanner {
         buffer[i++] = indentation;
         buffer[i++] = column;
         buffer[i++] = fenced_code_block_delimiter_length;
+        buffer[i++] = html_tag;
+        buffer[i++] = html_lines_remaining & 0xFF;
+        buffer[i++] = html_lines_remaining >> 8;
+        buffer[i++] = html_end_column & 0xFF;
+        buffer[i++] = html_end_column >> 8;
+        memcpy(&buffer[i], &html_tags_without_closing_tag, 8); i += 8;
         size_t blocks_count = open_blocks.size();
         if (blocks_count > UINT8_MAX - i) blocks_count = UINT8_MAX - i;
         if (blocks_count > 0) {
@@ -235,6 +251,10 @@ struct Scanner {
         indentation = 0;
         column = 0;
         fenced_code_block_delimiter_length = 0;
+        html_tag = 0;
+        html_lines_remaining = 0;
+        html_end_column = 0;
+        html_tags_without_closing_tag = 0;
         if (length > 0) {
             size_t i = 0;
             state = buffer[i++];
@@ -242,6 +262,10 @@ struct Scanner {
             indentation = buffer[i++];
             column = buffer[i++];
             fenced_code_block_delimiter_length = buffer[i++];
+            html_tag = buffer[i++];
+            html_lines_remaining = (uint8_t)buffer[i] | ((uint8_t)buffer[i + 1] << 8); i += 2;
+            html_end_column = (uint8_t)buffer[i] | ((uint8_t)buffer[i + 1] << 8); i += 2;
+            memcpy(&html_tags_without_closing_tag, &buffer[i], 8); i += 8;
             size_t blocks_count = length - i;
             open_blocks.resize(blocks_count);
             if (blocks_count > 0) {
@@ -526,6 +550,7 @@ struct Scanner {
                 // reset some state variables
                 state &=
                 (~STATE_WAS_SOFT_LINE_BREAK);
+                if (html_tag != 0 && html_lines_remaining > 0) html_lines_remaining--;
                 lexer->result_symbol = LINE_ENDING;
                 return true;
             }
@@ -1083,6 +1108,56 @@ struct Scanner {
         return false;
     }
 
+    // Looks ahead, from just after the name of an opening tag, for the closing tag that matches it,
+    // counting nested tags of the same name. Gives the number of line endings before the closing
+    // tag and the column of its "<", and whether the text has any closing tag of that name.
+    // Doesn't move the end of the token.
+    //
+    // This departs from the spec on purpose. There, an HTML block of kind 6 ends at the first
+    // blank line, and what follows is read as Markdown. In the original Markdown, and in
+    // MultiMarkdown, a block level element runs to its closing tag, and nothing inside it is
+    // Markdown, so that's how such a block is read here when its closing tag can be found. It is
+    // emitted as an HTML block of kind 1, which already runs to a closing tag. Tags are matched by
+    // name alone, so one inside a comment or a <pre> element counts too.
+    bool find_matching_closing_tag(TSLexer *lexer, const char *name, size_t name_length, uint16_t *lines, uint16_t *end_column, bool *any_closing_tag) {
+        unsigned depth = 1;
+        uint32_t line_count = 0;
+        while (!lexer->eof(lexer)) {
+            if (lexer->lookahead == '\n') {
+                line_count++;
+                lexer->advance(lexer, false);
+            } else if (lexer->lookahead == '\r') {
+                lexer->advance(lexer, false);
+                if (lexer->lookahead != '\n') line_count++;
+            } else if (lexer->lookahead == '<') {
+                uint32_t tag_column = lexer->get_column(lexer);
+                lexer->advance(lexer, false);
+                bool closing = lexer->lookahead == '/';
+                if (closing) lexer->advance(lexer, false);
+                size_t matched_length = 0;
+                while (matched_length < name_length && towlower(lexer->lookahead) == (wint_t)name[matched_length]) {
+                    matched_length++;
+                    lexer->advance(lexer, false);
+                }
+                if (matched_length < name_length || iswalnum(lexer->lookahead) || lexer->lookahead == '-') continue;
+                if (!closing) {
+                    depth++;
+                    continue;
+                }
+                *any_closing_tag = true;
+                if (--depth == 0) {
+                    if (line_count > UINT16_MAX || tag_column > UINT16_MAX) return false;
+                    *lines = line_count;
+                    *end_column = tag_column;
+                    return true;
+                }
+            } else {
+                lexer->advance(lexer, false);
+            }
+        }
+        return false;
+    }
+
     bool parse_html_block(TSLexer *lexer, const bool *valid_symbols) {
         if (!(valid_symbols[HTML_BLOCK_1_START] || valid_symbols[HTML_BLOCK_1_END] ||
             valid_symbols[HTML_BLOCK_2_START] || valid_symbols[HTML_BLOCK_3_START] ||
@@ -1162,13 +1237,16 @@ struct Scanner {
                 for (size_t i = 0; i < NUM_HTML_TAG_NAMES_RULE_1; i++) {
                     if (strcmp(name, HTML_TAG_NAMES_RULE_1[i]) == 0) {
                         if (starting_slash) {
-                            if (valid_symbols[HTML_BLOCK_1_END]) {
+                            if (valid_symbols[HTML_BLOCK_1_END] && html_tag == 0) {
                                 lexer->result_symbol = HTML_BLOCK_1_END;
                                 return true;
                             }
                         } else if (valid_symbols[HTML_BLOCK_1_START]) {
                             lexer->result_symbol = HTML_BLOCK_1_START;
-                            if (!simulate) open_blocks.push_back(ANONYMOUS);
+                            if (!simulate) {
+                                open_blocks.push_back(ANONYMOUS);
+                                html_tag = 0;
+                            }
                             return true;
                         }
                     }
@@ -1184,7 +1262,33 @@ struct Scanner {
             if (next_symbol_valid || tag_closed) {
                 // try block 2 names
                 for (size_t i = 0; i < NUM_HTML_TAG_NAMES_RULE_7; i++) {
-                    if (strcmp(name, HTML_TAG_NAMES_RULE_7[i]) == 0 && valid_symbols[HTML_BLOCK_6_START]) {
+                    if (strcmp(name, HTML_TAG_NAMES_RULE_7[i]) != 0) continue;
+                    // The closing tag of an HTML block that runs to its matching closing tag
+                    if (starting_slash && valid_symbols[HTML_BLOCK_1_END] && html_tag == i + 1 &&
+                        html_lines_remaining == 0 && lexer->get_column(lexer) == (uint32_t)html_end_column + 2 + name_length) {
+                        html_tag = 0;
+                        lexer->result_symbol = HTML_BLOCK_1_END;
+                        return true;
+                    }
+                    // An opening tag with a matching closing tag starts a block that runs to it
+                    if (!starting_slash && !tag_closed && valid_symbols[HTML_BLOCK_6_START] && valid_symbols[HTML_BLOCK_1_START] &&
+                        !(html_tags_without_closing_tag & ((uint64_t)1 << i))) {
+                        uint16_t lines = 0, end_column = 0;
+                        bool any_closing_tag = false;
+                        mark_end(lexer);
+                        if (find_matching_closing_tag(lexer, name, name_length, &lines, &end_column, &any_closing_tag)) {
+                            lexer->result_symbol = HTML_BLOCK_1_START;
+                            if (!simulate) {
+                                open_blocks.push_back(ANONYMOUS);
+                                html_tag = i + 1;
+                                html_lines_remaining = lines;
+                                html_end_column = end_column;
+                            }
+                            return true;
+                        }
+                        if (!any_closing_tag && !simulate) html_tags_without_closing_tag |= (uint64_t)1 << i;
+                    }
+                    if (valid_symbols[HTML_BLOCK_6_START]) {
                         lexer->result_symbol = HTML_BLOCK_6_START;
                         if (!simulate) open_blocks.push_back(ANONYMOUS);
                         return true;

@@ -1,0 +1,145 @@
+================================================================================
+redsweater/issues#7912 - An HTML block runs to its closing tag, past blank lines and indented lines
+================================================================================
+<ul>
+    <li>a</li>
+    
+    <li>b</li>
+
+</ul>
+
+*c*
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (html_block
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))
+    (paragraph
+      (inline))))
+
+================================================================================
+An HTML block that runs to its closing tag counts nested tags of the same name
+================================================================================
+<div>
+
+<div>
+
+*a*
+
+</div>
+
+# b
+
+</div>
+
+# c
+
+d
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (html_block
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)))
+  (section
+    (atx_heading
+      (atx_h1_marker)
+      (inline))
+    (paragraph
+      (inline))))
+
+================================================================================
+An HTML block that runs to its closing tag ends on that tag's line
+================================================================================
+<div>
+a
+</div> b
+*c*
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (html_block
+      (block_continuation)
+      (block_continuation))
+    (paragraph
+      (inline))))
+
+================================================================================
+An HTML block with no closing tag ends at a blank line
+================================================================================
+<p>a
+
+*b*
+
+<p>c
+
+*d*
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (html_block
+      (block_continuation))
+    (paragraph
+      (inline))
+    (html_block
+      (block_continuation))
+    (paragraph
+      (inline))))
+
+================================================================================
+An HTML block for pre ends at its own closing tag, inside one that runs to its closing tag or not
+================================================================================
+<pre>
+
+</div>
+
+</pre>
+
+<div>
+
+<pre>
+
+</pre>
+
+</div>
+
+*a*
+
+--------------------------------------------------------------------------------
+
+(document
+  (section
+    (html_block
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))
+    (html_block
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))
+    (paragraph
+      (inline))))

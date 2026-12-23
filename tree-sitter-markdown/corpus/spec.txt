@@ -2010,10 +2010,10 @@ _world_.
     (html_block
       (block_continuation)
       (block_continuation)
-      (block_continuation))
-    (paragraph
-      (inline))
-    (html_block)))
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))))
 
 ================================================================================
 Example 119 - https://github.github.com/gfm/#example-119
@@ -2033,7 +2033,6 @@ okay.
 (document
   (section
     (html_block
-      (block_continuation)
       (block_continuation)
       (block_continuation)
       (block_continuation)
@@ -2085,10 +2084,10 @@ Example 122 - https://github.github.com/gfm/#example-122
 (document
   (section
     (html_block
-      (block_continuation))
-    (paragraph
-      (inline))
-    (html_block)))
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))))
 
 ================================================================================
 Example 123 - https://github.github.com/gfm/#example-123
@@ -2215,10 +2214,15 @@ int x = 33;
 
 (document
   (section
-    (html_block
+    (html_block)
+    (fenced_code_block
+      (fenced_code_block_delimiter)
+      (info_string
+        (language))
       (block_continuation)
-      (block_continuation)
-      (block_continuation))))
+      (code_fence_content
+        (block_continuation))
+      (fenced_code_block_delimiter))))
 
 ================================================================================
 Example 132 - https://github.github.com/gfm/#example-132
@@ -2642,8 +2646,9 @@ bar
   (section
     (html_block
       (block_continuation)
-      (block_continuation)
-      (block_continuation))))
+      (block_continuation))
+    (paragraph
+      (inline))))
 
 ================================================================================
 Example 156 - https://github.github.com/gfm/#example-156
@@ -2673,10 +2678,10 @@ Example 157 - https://github.github.com/gfm/#example-157
 (document
   (section
     (html_block
-      (block_continuation))
-    (paragraph
-      (inline))
-    (html_block)))
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))))
 
 ================================================================================
 Example 158 - https://github.github.com/gfm/#example-158
@@ -2713,16 +2718,16 @@ Hi
 (document
   (section
     (html_block
-      (block_continuation))
-    (html_block
-      (block_continuation))
-    (html_block
       (block_continuation)
       (block_continuation)
-      (block_continuation))
-    (html_block
-      (block_continuation))
-    (html_block)))
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))))
 
 ================================================================================
 Example 160 - https://github.github.com/gfm/#example-160
@@ -2744,15 +2749,16 @@ Example 160 - https://github.github.com/gfm/#example-160
 (document
   (section
     (html_block
-      (block_continuation))
-    (html_block
-      (block_continuation))
-    (indented_code_block
       (block_continuation)
-      (block_continuation))
-    (html_block
-      (block_continuation))
-    (html_block)))
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation)
+      (block_continuation))))
 
 ================================================================================
 Example 161 - https://github.github.com/gfm/#example-161
